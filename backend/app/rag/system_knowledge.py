@@ -111,6 +111,21 @@ class SystemKnowledgeManager:
             logger.info(f"No knowledge base documents found in {base_dir}")
             return summary
 
+        emb_provider_name = (settings.embedding_provider or "gemini").strip().lower()
+        if emb_provider_name == "gemini" and not (settings.gemini_api_key or "").strip():
+            logger.warning(
+                "Skipping system KB vector embedding because GEMINI_API_KEY is not configured yet. "
+                "Add GEMINI_API_KEY in .env and restart to index institutional RAG PDFs."
+            )
+            summary["skipped"] = len(files)
+            return summary
+        if emb_provider_name == "openai" and not (settings.openai_api_key or "").strip():
+            logger.warning(
+                "Skipping system KB vector embedding because OPENAI_API_KEY is not configured yet."
+            )
+            summary["skipped"] = len(files)
+            return summary
+
         logger.info(f"System KB scan: found {len(files)} document(s) in {base_dir}")
 
         for file_path in files:
@@ -142,17 +157,24 @@ class SystemKnowledgeManager:
         Check if a file has already been ingested with the same hash.
         If unchanged, skip. If new or changed, (re-)ingest.
         """
-        relative_path = str(file_path.relative_to(base_dir.parent))
+        relative_path = file_path.relative_to(base_dir.parent).as_posix()
         current_hash = _compute_file_hash(file_path)
         document_type = _classify_document_type(file_path)
 
-        # Check for existing record by file path
+        # Check for existing record by normalized file path (or legacy separator)
         result = await self.db.execute(
             select(SystemDocument).where(
                 SystemDocument.file_path == relative_path
             )
         )
         existing = result.scalar_one_or_none()
+        if not existing:
+            legacy_rel = str(file_path.relative_to(base_dir.parent))
+            if legacy_rel != relative_path:
+                legacy_res = await self.db.execute(
+                    select(SystemDocument).where(SystemDocument.file_path == legacy_rel)
+                )
+                existing = legacy_res.scalar_one_or_none()
 
         if existing and existing.content_hash == current_hash:
             logger.debug(f"System KB skip (unchanged): {file_path.name}")

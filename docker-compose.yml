@@ -1,0 +1,95 @@
+# =============================================================================
+# ADAPT — Production Docker Compose Stack
+# Services: PostgreSQL 16 + pgvector, FastAPI Backend, React/Nginx Frontend
+# =============================================================================
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: adapt-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-adapt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adapt_db_password}
+      POSTGRES_DB: ${POSTGRES_DB:-adapt}
+    volumes:
+      - adapt_pgdata:/var/lib/postgresql/data
+      - ./backend/docker/init-pgvector.sql:/docker-entrypoint-initdb.d/01-init-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-adapt} -d ${POSTGRES_DB:-adapt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+    networks:
+      - adapt_net
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: adapt-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-adapt}:${POSTGRES_PASSWORD:-adapt_db_password}@db:5432/${POSTGRES_DB:-adapt}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-adapt}:${POSTGRES_PASSWORD:-adapt_db_password}@db:5432/${POSTGRES_DB:-adapt}
+      UPLOAD_DIR: /app/uploads
+      EXPORT_DIR: /app/exports
+      KNOWLEDGE_BASE_DIR: /app/knowledge_base/institutional
+      LOG_FILE: /app/logs/adapt.log
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+    volumes:
+      - adapt_uploads:/app/uploads
+      - adapt_exports:/app/exports
+      - adapt_logs:/app/logs
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - adapt_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: adapt-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${ADAPT_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - adapt_net
+
+volumes:
+  adapt_pgdata:
+    name: adapt_pgdata
+  adapt_uploads:
+    name: adapt_uploads
+  adapt_exports:
+    name: adapt_exports
+  adapt_logs:
+    name: adapt_logs
+
+networks:
+  adapt_net:
+    name: adapt_net

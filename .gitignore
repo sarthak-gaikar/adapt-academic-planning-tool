@@ -42,3 +42,4 @@ research/results/*
 
 # Docker
 *.log
+backups/

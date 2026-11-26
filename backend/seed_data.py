@@ -45,6 +45,8 @@ async def seed():
         # 2. Seed Program Outcomes
         po_path = Path("data/knowledge_base/program_outcomes.json")
         if not po_path.exists():
+            po_path = Path(__file__).resolve().parent / "data" / "knowledge_base" / "program_outcomes.json"
+        if not po_path.exists():
             po_path = Path("../data/knowledge_base/program_outcomes.json")
         if po_path.exists():
             with open(po_path, "r", encoding="utf-8") as f:
@@ -66,6 +68,8 @@ async def seed():
 
         # 2b. Seed Performance Indicators
         pi_path = Path("data/knowledge_base/performance_indicators.json")
+        if not pi_path.exists():
+            pi_path = Path(__file__).resolve().parent / "data" / "knowledge_base" / "performance_indicators.json"
         if not pi_path.exists():
             pi_path = Path("../data/knowledge_base/performance_indicators.json")
         if pi_path.exists():
@@ -97,10 +101,12 @@ async def seed():
                 await session.flush()
                 print(f"Seeded {pi_count} Performance Indicators.")
 
-        # 3. Seed Sample Subject: Natural Language Processing
+        # 3. Seed Sample Subject: Natural Language Processing (only on a brand new empty database)
+        any_sub_res = await session.execute(select(Subject.id).limit(1))
+        has_any_subject = any_sub_res.scalar_one_or_none() is not None
         sub_res = await session.execute(select(Subject).where(Subject.course_code == "CS602"))
         subject = sub_res.scalar_one_or_none()
-        if not subject:
+        if not has_any_subject and not subject:
             subject = Subject(
                 created_by=user.id,
                 name="Natural Language Processing",

@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.config import get_settings
 from app.database import get_db
 from app.document_generation.docx_generator import DOCXGenerator
 from app.models.aap import AAPPlan
@@ -44,7 +45,7 @@ from app.schemas.export import (
 )
 
 router = APIRouter(prefix="/api", tags=["Document Export"])
-EXPORT_DIR = Path("./exports")
+EXPORT_DIR = Path(get_settings().export_dir)
 EXPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 

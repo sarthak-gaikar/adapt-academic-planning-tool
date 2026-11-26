@@ -29,16 +29,15 @@ async def lifespan(app: FastAPI):
 
     # Ensure required directories exist
     Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
-    Path("./exports").mkdir(parents=True, exist_ok=True)
+    Path(settings.export_dir).mkdir(parents=True, exist_ok=True)
 
-    # Initialize database in development mode
-    if settings.app_env == "development":
-        try:
-            from app.database import init_db
-            await init_db()
-            logger.info("Database initialized (dev mode)")
-        except Exception as e:
-            logger.warning(f"Could not auto-create tables: {e}")
+    # Ensure database schema and pgvector extension are initialized
+    try:
+        from app.database import init_db
+        await init_db()
+        logger.info("Database schema verified/initialized")
+    except Exception as e:
+        logger.warning(f"Could not auto-create tables: {e}")
 
     # Initialize task manager
     from app.core.background_tasks import get_task_manager
@@ -162,11 +161,27 @@ def create_app() -> FastAPI:
     # ---- Health Check ----
     @app.get("/api/health", tags=["Health"])
     async def health_check():
-        return {
-            "status": "healthy",
-            "app": settings.app_name,
-            "env": settings.app_env,
-        }
+        from sqlalchemy import text
+        from app.database import async_session_factory
+
+        try:
+            async with async_session_factory() as db:
+                await db.execute(text("SELECT 1"))
+            return {
+                "status": "healthy",
+                "database": "connected",
+                "app": settings.app_name,
+                "env": settings.app_env,
+            }
+        except Exception as e:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "unhealthy",
+                    "database": "unavailable",
+                    "detail": str(e) if settings.debug else "Database check failed",
+                },
+            )
 
     # ---- System Knowledge Status ----
     @app.get("/api/system/knowledge-base", tags=["System"])

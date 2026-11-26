@@ -74,6 +74,7 @@ class Settings(BaseSettings):
 
     # ---- File Storage ----
     upload_dir: str = "./uploads"
+    export_dir: str = "./exports"
     max_upload_size_mb: int = 50
     knowledge_base_dir: str = "./knowledge_base/institutional"
 

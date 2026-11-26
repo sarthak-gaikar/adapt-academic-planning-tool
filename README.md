@@ -61,21 +61,23 @@ EXPORT (Official DOCX/PDF)
 
 ---
 
-## 🚀 Quick Start (Docker)
+## 🚀 Quick Start (One-Click Windows & Docker)
 
-To launch the complete platform with a single command:
+### Windows One-Click Launch
+1. Install [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/) (one-time prerequisite — no Python, Node.js, or PostgreSQL install needed).
+2. Double-click **`start.bat`** to initialize `.env`, start PostgreSQL + pgvector, run migrations, sync the institutional knowledge base, and open ADAPT in your browser.
+3. Use **`stop.bat`** to stop safely, **`backup.bat`** / **`restore.bat`** for backups, and **`update.bat`** for zero-data-loss updates.
 
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the complete deployment, backup, and troubleshooting guide.
+
+### Manual Docker Compose CLI
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-org/adapt.git
-cd adapt
-
-# 2. Configure Environment
+# 1. Configure Environment
 cp .env.example .env
-# Edit .env and supply your GEMINI_API_KEY
+# Edit .env and supply your GEMINI_API_KEY / GROQ_API_KEY
 
-# 3. Start via Docker Compose
-docker compose up --build
+# 2. Start via Docker Compose
+docker compose up -d --build
 ```
 
 - **Frontend Faculty Portal**: [http://localhost:5173](http://localhost:5173)

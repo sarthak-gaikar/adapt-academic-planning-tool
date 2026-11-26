@@ -69,11 +69,16 @@ async def get_db() -> AsyncSession:
 
 def _sync_create_and_migrate(connection):
     import app.models  # ensure all models are registered
+    from sqlalchemy import inspect as sa_inspect, text
+
+    dialect_name = connection.dialect.name.lower()
+    if "postgresql" in dialect_name:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+
     Base.metadata.create_all(connection)
 
-    # SQLite automatic schema migration for newly added columns
-    if "sqlite" in connection.dialect.name.lower():
-        from sqlalchemy import text
+    # Lightweight additive column migration for existing tables
+    if "sqlite" in dialect_name:
         from sqlalchemy.dialects import sqlite
         dialect = sqlite.dialect()
 
@@ -86,6 +91,18 @@ def _sync_create_and_migrate(connection):
                 if col.name not in existing_cols:
                     col_type = col.type.compile(dialect=dialect)
                     connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col.name} {col_type}"))
+    elif "postgresql" in dialect_name:
+        inspector = sa_inspect(connection)
+        for table_name, table in Base.metadata.tables.items():
+            if not inspector.has_table(table_name):
+                continue
+            existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+            for col in table.columns:
+                if col.name not in existing_cols and col.nullable:
+                    col_type = col.type.compile(dialect=connection.dialect)
+                    connection.execute(
+                        text(f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{col.name}" {col_type}')
+                    )
 
 
 async def init_db():

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+adapt.db
+adapt.db-*
+uploads/
+exports/
+logs/
+tests/
+*.log
