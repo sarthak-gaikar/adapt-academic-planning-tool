@@ -34,7 +34,7 @@ router = APIRouter(prefix="/api/subjects", tags=["Academic Activity Plan"])
 
 async def _run_bg_aap_generation(task_info, subject_id: UUID, user_id: UUID, req: AAPGenerationRequest):
     async with async_session_factory() as session:
-        generator = AAPGenerator(session)
+        generator = AAPGenerator(session, provider_name=req.ai_model if req else None)
         plan = await generator.generate_aap(subject_id, user_id, req)
         return {"weeks_planned": plan.total_weeks, "total_hours": plan.total_hours}
 

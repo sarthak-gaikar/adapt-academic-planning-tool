@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -16,6 +16,9 @@ from app.database import Base
 
 class COPOMapping(Base):
     __tablename__ = "co_po_mappings"
+    __table_args__ = (
+        UniqueConstraint("subject_id", "co_id", "po_id", name="uq_co_po_mapping"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -35,6 +38,12 @@ class COPOMapping(Base):
     approved_level: Mapped[Optional[int]] = mapped_column(
         Integer, nullable=True
     )  # 0-3, set by faculty
+    contribution_count: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=0
+    )  # Number of LO-PI-PO pathways contributing to this CO-PO cell
+    total_contributions: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=0
+    )  # Total contributions across all cells in matrix (e.g. 53)
     rationale: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="DRAFT"

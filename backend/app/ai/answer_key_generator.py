@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.answer_key_generation import (
     ANSWER_KEY_SYSTEM_PROMPT,
     ANSWER_KEY_USER_PROMPT,
@@ -29,15 +29,19 @@ logger = get_logger("ai.answer_key_generator")
 class AnswerKeyGenerator:
     """Generates official answer keys and marking rubrics."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
 
     async def generate_exam_answer_key(
         self,
         exam_paper_id: UUID,
         user_id: UUID,
+        ai_model: Optional[str] = None,
     ) -> AnswerKey:
+        if ai_model:
+            self.llm = get_llm_provider(ai_model)
         # Fetch ExamPaper
         res = await self.db.execute(select(ExamPaper).where(ExamPaper.id == exam_paper_id))
         paper = res.scalar_one_or_none()
@@ -75,7 +79,7 @@ class AnswerKeyGenerator:
             subject_id=paper.subject_id,
             triggered_by=user_id,
             operation="ANSWER_KEY_GENERATION",
-            model_used="gpt-4o",
+            model_used=get_provider_model_name(self.llm),
             status="RUNNING",
         )
         self.db.add(gen_run)

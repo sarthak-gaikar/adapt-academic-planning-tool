@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.bloom_classifier import LLMBloomClassifier
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.question_generation import (
     QUESTION_GENERATION_SYSTEM_PROMPT,
     QUESTION_GENERATION_USER_PROMPT,
@@ -42,11 +42,12 @@ logger = get_logger("ai.question_generator")
 class QuestionGenerator:
     """Generates syllabus-grounded questions with Bloom validation and duplicate detection."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
         self.retriever = VectorRetriever(db)
-        self.bloom_classifier = LLMBloomClassifier()
+        self.bloom_classifier = LLMBloomClassifier(provider_name=provider_name)
 
     async def generate_questions(
         self,
@@ -55,6 +56,9 @@ class QuestionGenerator:
         request: QuestionGenerateRequest,
         generation_run_id: Optional[str] = None,
     ) -> List[Question]:
+        if request and request.ai_model:
+            self.llm = get_llm_provider(request.ai_model)
+            self.bloom_classifier = LLMBloomClassifier(provider_name=request.ai_model)
         # 1. Fetch Subject
         s_res = await self.db.execute(select(Subject).where(Subject.id == subject_id))
         subject = s_res.scalar_one_or_none()
@@ -107,7 +111,7 @@ class QuestionGenerator:
             subject_id=subject_id,
             triggered_by=user_id,
             operation="QUESTION_GENERATION",
-            model_used="gemini-2.5-flash",
+            model_used=get_provider_model_name(self.llm),
             input_params=request.model_dump(),
             retrieved_documents=[str(c.chunk_id) for c in all_chunks],
             status="RUNNING",
@@ -192,11 +196,15 @@ class QuestionGenerator:
         → 10 questions × 2M + 5 questions × 5M = 45 marks total
         """
         # Step A: Create top-level generation run for this blueprint session
+        if getattr(blueprint, "ai_model", None):
+            self.llm = get_llm_provider(blueprint.ai_model)
+            self.bloom_classifier = LLMBloomClassifier(provider_name=blueprint.ai_model)
+
         gen_run_master = GenerationRun(
             subject_id=subject_id,
             triggered_by=user_id,
             operation="QUESTION_BANK_BLUEPRINT",
-            model_used="gemini-2.5-flash",
+            model_used=get_provider_model_name(self.llm),
             input_params={
                 "units": blueprint.units,
                 "mark_configs": [{"marks": mc.marks, "count": mc.count} for mc in blueprint.mark_configs],

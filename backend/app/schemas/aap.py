@@ -41,6 +41,7 @@ class AAPGenerationRequest(BaseModel):
     total_weeks: Optional[int] = Field(15, description="Number of instructional weeks in semester")
     hours_per_week: Optional[int] = Field(3, description="Standard lecture hours per week")
     template_config: Optional[AAPTemplateConfig] = None
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
 
 # ---- API Responses ----

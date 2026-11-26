@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.bloom_classifier import LLMBloomClassifier
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.lo_generation import (
     LO_GENERATION_SYSTEM_PROMPT,
     LO_GENERATION_USER_PROMPT,
@@ -39,11 +39,12 @@ logger = get_logger("ai.lo_generator")
 class LOGenerator:
     """Generates per-unit Learning Outcomes with Bloom ordering enforcement."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
         self.retriever = VectorRetriever(db)
-        self.bloom_classifier = LLMBloomClassifier()
+        self.bloom_classifier = LLMBloomClassifier(provider_name=provider_name)
 
     async def generate_los(
         self,
@@ -51,6 +52,9 @@ class LOGenerator:
         user_id: UUID,
         request: Optional[LOGenerationRequest] = None,
     ) -> List[LearningOutcome]:
+        if request and request.ai_model:
+            self.llm = get_llm_provider(request.ai_model)
+            self.bloom_classifier = LLMBloomClassifier(provider_name=request.ai_model)
         # 1. Fetch Subject
         s_res = await self.db.execute(select(Subject).where(Subject.id == subject_id))
         subject = s_res.scalar_one_or_none()
@@ -138,7 +142,7 @@ class LOGenerator:
             subject_id=subject_id,
             triggered_by=user_id,
             operation="LO_GENERATION",
-            model_used="gpt-4o",
+            model_used=get_provider_model_name(self.llm),
             input_params={
                 "unit_numbers": req.unit_numbers,
                 "num_los_per_unit": req.num_los_per_unit,

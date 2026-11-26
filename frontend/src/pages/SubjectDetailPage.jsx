@@ -36,6 +36,7 @@ export const SubjectDetailPage = () => {
   const [subject, setSubject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('syllabus');
+  const [aiModel, setAiModel] = useState(() => localStorage.getItem('adapt_ai_model') || 'groq');
 
   const fetchSubject = async () => {
     try {
@@ -131,18 +132,18 @@ export const SubjectDetailPage = () => {
       {/* Tab Content Render */}
       <div className="min-h-[500px]">
         {activeTab === 'syllabus' && <SyllabusTab subject={subject} onSyllabusUpdated={fetchSubject} />}
-        {activeTab === 'outcomes' && <CourseOutcomesTab subject={subject} />}
-        {activeTab === 'los' && <LearningOutcomesTab subject={subject} />}
-        {activeTab === 'colo' && <COLOMappingTab subject={subject} />}
-        {activeTab === 'lopi' && <LOPIMappingTab subject={subject} />}
-        {activeTab === 'copo' && <COPOMappingTab subject={subject} />}
+        {activeTab === 'outcomes' && <CourseOutcomesTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'los' && <LearningOutcomesTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'colo' && <COLOMappingTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'lopi' && <LOPIMappingTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'copo' && <COPOMappingTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
         {activeTab === 'obe' && <OBEMatrixTab subject={subject} />}
-        {activeTab === 'aap' && <AAPTab subject={subject} />}
-        {activeTab === 'questions' && <QuestionBankTab subject={subject} />}
-        {activeTab === 'assignments' && <AssignmentsTab subject={subject} />}
-        {activeTab === 'exams' && <ExamsTab subject={subject} />}
+        {activeTab === 'aap' && <AAPTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'questions' && <QuestionBankTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'assignments' && <AssignmentsTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
+        {activeTab === 'exams' && <ExamsTab subject={subject} aiModel={aiModel} onModelChange={setAiModel} />}
         {activeTab === 'export' && <ExportTab subject={subject} />}
-        {activeTab === 'agent' && <AgentConsoleTab subject={subject} onRefresh={fetchSubject} />}
+        {activeTab === 'agent' && <AgentConsoleTab subject={subject} onRefresh={fetchSubject} aiModel={aiModel} onModelChange={setAiModel} />}
       </div>
     </div>
   );

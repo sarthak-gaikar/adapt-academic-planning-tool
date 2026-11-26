@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.bloom_classifier import LLMBloomClassifier
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.co_generation import (
     CO_GENERATION_SYSTEM_PROMPT,
     CO_GENERATION_USER_PROMPT,
@@ -34,11 +34,12 @@ logger = get_logger("ai.co_generator")
 class COGenerator:
     """Generates measurable Course Outcomes grounded in syllabus RAG context."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
         self.retriever = VectorRetriever(db)
-        self.bloom_classifier = LLMBloomClassifier()
+        self.bloom_classifier = LLMBloomClassifier(provider_name=provider_name)
 
     async def generate_cos(
         self,
@@ -46,6 +47,10 @@ class COGenerator:
         user_id: UUID,
         request: Optional[COGenerationRequest] = None,
     ) -> List[CourseOutcome]:
+        if request and request.ai_model:
+            self.llm = get_llm_provider(request.ai_model)
+            self.bloom_classifier = LLMBloomClassifier(provider_name=request.ai_model)
+
         # 1. Fetch Subject
         s_res = await self.db.execute(select(Subject).where(Subject.id == subject_id))
         subject = s_res.scalar_one_or_none()
@@ -96,7 +101,7 @@ class COGenerator:
             subject_id=subject_id,
             triggered_by=user_id,
             operation="CO_GENERATION",
-            model_used="gpt-4o",
+            model_used=get_provider_model_name(self.llm),
             input_params={"num_cos": req.num_cos, "guidelines": req.guidelines},
             retrieved_documents=[str(c.chunk_id) for c in chunks],
             status="RUNNING",

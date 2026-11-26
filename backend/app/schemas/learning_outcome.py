@@ -21,6 +21,7 @@ class LOGenerationRequest(BaseModel):
     unit_numbers: Optional[List[int]] = Field(None, description="Specific units to generate LOs for. None = all units.")
     num_los_per_unit: Optional[int] = Field(None, description="Number of LOs per unit (typically 3-5)")
     guidelines: Optional[str] = Field(None, description="Optional faculty guidelines")
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
 
 class LOGenerationResponseSchema(BaseModel):

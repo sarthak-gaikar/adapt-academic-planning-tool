@@ -21,7 +21,20 @@ class LOPIMappingResponseSchema(BaseModel):
     mappings: List[LOPIMappingCell] = Field(default_factory=list)
 
 
+class GenerateLOPIMappingRequest(BaseModel):
+    regenerate: bool = False
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
+
+
 # ---- API Schemas ----
+
+class PIDetailItem(BaseModel):
+    id: UUID
+    pi_code: str
+    po_code: str
+    bloom_level: Optional[str] = None
+    statement: str
+
 
 class LOPIMappingItemResponse(BaseModel):
     id: UUID
@@ -44,6 +57,7 @@ class LOPIMatrixResponse(BaseModel):
     pi_list: List[str] = []
     po_list: List[str] = []
     matrix: Dict[str, Dict[str, Dict[str, Any]]] = {}  # {LO1.1: {PI1.1: {level: 2, po_code: "PO1", ...}}}
+    pi_details: List[PIDetailItem] = []  # Detailed PIs with ID, Bloom level, and descriptions for section above table
 
 
 class LOPIMappingUpdate(BaseModel):

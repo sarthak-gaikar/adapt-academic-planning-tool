@@ -49,6 +49,9 @@ class GeminiProvider(LLMProvider):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> LLMResponse:
+        if not self.api_key or not self.api_key.strip():
+            raise LLMError("GEMINI_API_KEY is not configured. Please add it to backend/.env.")
+
         start_time = time.time()
         try:
             model = genai.GenerativeModel(
@@ -85,6 +88,9 @@ class GeminiProvider(LLMProvider):
         """
         Generates structured JSON adhering strictly to a Pydantic schema using Gemini JSON mode.
         """
+        if not self.api_key or not self.api_key.strip():
+            raise LLMOutputError("GEMINI_API_KEY is not configured. Please add it to backend/.env.")
+
         schema_json = json.dumps(schema.model_json_schema(), indent=2)
         sys_instruction = (
             f"{system_prompt or 'You are an expert academic curriculum and assessment specialist.'}\n\n"

@@ -37,7 +37,7 @@ router = APIRouter(tags=["Assignments"])
 
 async def _run_bg_assignment_gen(task_info, subject_id: UUID, user_id: UUID, req: AssignmentGenerateRequest):
     async with async_session_factory() as session:
-        generator = AssignmentGenerator(session)
+        generator = AssignmentGenerator(session, provider_name=req.ai_model if req else None)
         assignment = await generator.generate_assignment(subject_id, user_id, req)
         return {"assignment_id": str(assignment.id), "title": assignment.title}
 

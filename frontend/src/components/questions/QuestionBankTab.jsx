@@ -15,15 +15,22 @@ import {
   AlertTriangle,
   Zap,
   Clock,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import api from '../../services/api';
 import { TaskProgressModal } from '../common/TaskProgressModal';
+import { downloadDocument } from '../../utils/exportHelper';
+import { ModelPickerPopup } from '../common/ModelSelector';
 
 // ─────────────────────────────────────────────
 // Blueprint Question Bank Generation Modal
 // ─────────────────────────────────────────────
-const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
+const GenerateQBModal = ({ subject, onClose, onTaskStarted, aiModel, onModelChange }) => {
   const fileInputRef = useRef(null);
+
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
+  const [showModelPopup, setShowModelPopup] = useState(false);
 
   // Unit selection
   const availableUnits = [1, 2, 3, 4, 5];
@@ -77,7 +84,7 @@ const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = () => {
     if (selectedUnits.length === 0) {
       alert('Please select at least one unit.');
       return;
@@ -86,6 +93,13 @@ const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
       alert('Please configure at least one question.');
       return;
     }
+    setShowModelPopup(true);
+  };
+
+  const handleConfirmModelGenerate = async (model) => {
+    const useModel = model || selectedModel;
+    if (onModelChange) onModelChange(useModel);
+    setShowModelPopup(false);
 
     setGenerating(true);
     try {
@@ -103,12 +117,15 @@ const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
         mark_configs: markConfigsArr,
         additional_file_paths: filePaths,
         difficulty: 'MIXED',
+        ai_model: useModel,
       };
 
+      onTaskStarted('starting');
+      onClose();
       const res = await api.post(`/subjects/${subject.id}/question-bank/generate`, payload);
       onTaskStarted(res.data.task_id);
-      onClose();
     } catch (err) {
+      onTaskStarted(null);
       alert(err.response?.data?.detail || err.response?.data?.message || 'Generation failed.');
     } finally {
       setGenerating(false);
@@ -315,6 +332,13 @@ const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
           </div>
         </div>
       </div>
+      {showModelPopup && (
+        <ModelPickerPopup
+          currentModel={selectedModel}
+          onSelect={handleConfirmModelGenerate}
+          onClose={() => setShowModelPopup(false)}
+        />
+      )}
     </div>
   );
 };
@@ -322,12 +346,13 @@ const GenerateQBModal = ({ subject, onClose, onTaskStarted }) => {
 // ─────────────────────────────────────────────
 // Main QuestionBankTab Component
 // ─────────────────────────────────────────────
-export const QuestionBankTab = ({ subject }) => {
+export const QuestionBankTab = ({ subject, aiModel, onModelChange }) => {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [taskId, setTaskId] = useState(null);
   const [showGenModal, setShowGenModal] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const [downloading, setDownloading] = useState(false);
 
   // Filters
   const [unitFilter, setUnitFilter] = useState('');
@@ -401,13 +426,41 @@ export const QuestionBankTab = ({ subject }) => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowGenModal(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-semibold text-xs transition shadow-lg shadow-brand-500/20"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Generate Questions</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {questions.length > 0 && (
+            <button
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  await downloadDocument({
+                    sourceId: subject.id,
+                    sourceType: 'QUESTION_BANK',
+                    unitFilter: unitFilter ? parseInt(unitFilter) : null,
+                    includeAnswerKey: true,
+                  });
+                } catch (e) {
+                  alert(e.message);
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+              disabled={downloading}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-brand-400 border border-slate-700 font-semibold text-xs transition disabled:opacity-50"
+            >
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <span>Export DOCX</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowGenModal(true)}
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 active:scale-95 text-white font-semibold text-xs transition shadow-lg shadow-brand-500/20"
+          >
+            {taskId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            <span>{taskId ? 'Generating Questions...' : 'Generate Questions'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -469,9 +522,11 @@ export const QuestionBankTab = ({ subject }) => {
           </p>
           <button
             onClick={() => setShowGenModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-semibold"
           >
-            <Plus className="w-3.5 h-3.5" /> Generate Now
+            {taskId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+            <span>{taskId ? 'Generating...' : 'Generate Now'}</span>
           </button>
         </div>
       ) : (
@@ -583,6 +638,8 @@ export const QuestionBankTab = ({ subject }) => {
       {showGenModal && (
         <GenerateQBModal
           subject={subject}
+          aiModel={aiModel}
+          onModelChange={onModelChange}
           onClose={() => setShowGenModal(false)}
           onTaskStarted={(tid) => {
             setTaskId(tid);

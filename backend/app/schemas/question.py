@@ -38,6 +38,7 @@ class QuestionGenerateRequest(BaseModel):
     question_type: Optional[str] = "DESCRIPTIVE"
     count: Optional[int] = Field(3, ge=1, le=20, description="Number of questions to generate")
     custom_guidelines: Optional[str] = None
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
 
 # ---- API Responses ----

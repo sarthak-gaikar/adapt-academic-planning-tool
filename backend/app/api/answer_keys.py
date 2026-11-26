@@ -7,6 +7,7 @@ POST /api/exams/{eid}/answer-key/approve  — Approve answer key
 """
 
 from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -25,16 +26,17 @@ from app.schemas.answer_key import AnswerKeyResponse
 router = APIRouter(tags=["Answer Keys"])
 
 
-async def _run_bg_ak_gen(task_info, exam_id: UUID, user_id: UUID):
+async def _run_bg_ak_gen(task_info, exam_id: UUID, user_id: UUID, ai_model: Optional[str] = None):
     async with async_session_factory() as session:
-        generator = AnswerKeyGenerator(session)
-        ak = await generator.generate_exam_answer_key(exam_id, user_id)
+        generator = AnswerKeyGenerator(session, provider_name=ai_model)
+        ak = await generator.generate_exam_answer_key(exam_id, user_id, ai_model=ai_model)
         return {"answer_key_id": str(ak.id)}
 
 
 @router.post("/api/exams/{exam_id}/answer-key/generate", response_model=dict, status_code=status.HTTP_202_ACCEPTED)
 async def generate_answer_key_endpoint(
     exam_id: UUID,
+    payload: Optional[Dict[str, Any]] = None,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -43,12 +45,14 @@ async def generate_answer_key_endpoint(
     if not res.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Exam paper not found")
 
+    ai_model = payload.get("ai_model") if payload else None
     task_mgr = get_task_manager()
     task_id = task_mgr.submit(
         f"Generate Answer Key for Exam {exam_id}",
         _run_bg_ak_gen,
         exam_id,
         current_user.id,
+        ai_model,
     )
     return {"task_id": task_id, "message": "Answer Key generation started in background."}
 

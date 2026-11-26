@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.aap_generation import (
     AAP_GENERATION_SYSTEM_PROMPT,
     AAP_GENERATION_USER_PROMPT,
@@ -56,9 +56,10 @@ class AAPGenerator:
     AAPPlanDataSchema — the schema is the template; RAG provides style awareness.
     """
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
         self.retriever = VectorRetriever(db)
 
     async def generate_aap(
@@ -67,6 +68,8 @@ class AAPGenerator:
         user_id: UUID,
         request: Optional[AAPGenerationRequest] = None,
     ) -> AAPPlan:
+        if request and request.ai_model:
+            self.llm = get_llm_provider(request.ai_model)
         # 1. Fetch Subject
         s_res = await self.db.execute(select(Subject).where(Subject.id == subject_id))
         subject = s_res.scalar_one_or_none()
@@ -161,7 +164,7 @@ class AAPGenerator:
             subject_id=subject_id,
             triggered_by=user_id,
             operation="AAP_GENERATION",
-            model_used="gemini-2.5-flash",
+            model_used=get_provider_model_name(self.llm),
             input_params={
                 "total_weeks": total_weeks,
                 "total_hours": total_hours,

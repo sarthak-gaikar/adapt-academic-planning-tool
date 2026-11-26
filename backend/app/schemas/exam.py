@@ -103,6 +103,7 @@ class ExamGenerateRequest(BaseModel):
     blueprint_id: Optional[UUID] = None
     custom_title: Optional[str] = None
     custom_instructions: Optional[str] = None
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
 
 class UnifiedPaperGenerateRequest(BaseModel):
@@ -120,6 +121,7 @@ class UnifiedPaperGenerateRequest(BaseModel):
     )
     custom_title: Optional[str] = None
     custom_instructions: Optional[str] = None
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
     @property
     def question_counts_int(self) -> Dict[int, int]:

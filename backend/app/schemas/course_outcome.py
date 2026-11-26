@@ -19,6 +19,7 @@ class COItem(BaseModel):
 class COGenerationRequest(BaseModel):
     num_cos: Optional[int] = Field(None, description="Desired number of COs (typically 4-6)")
     guidelines: Optional[str] = Field(None, description="Optional custom faculty guidelines")
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
 
 class COGenerationResponseSchema(BaseModel):

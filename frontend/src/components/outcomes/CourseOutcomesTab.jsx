@@ -1,14 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, CheckCircle2, Edit2, Save, Layers, Plus, CheckCheck, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Edit2, Save, Layers, CheckCheck, Download, Loader2 } from 'lucide-react';
 import api from '../../services/api';
 import { TaskProgressModal } from '../common/TaskProgressModal';
+import { GenerateWithModelButton } from '../common/GenerateWithModelButton';
+import { downloadDocument } from '../../utils/exportHelper';
 
-export const CourseOutcomesTab = ({ subject }) => {
+export const CourseOutcomesTab = ({ subject, aiModel, onModelChange }) => {
   const [cos, setCos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [taskId, setTaskId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({ statement: '', bloom_level: 'Apply' });
+  const [downloading, setDownloading] = useState(false);
+
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
 
   const fetchCOs = async () => {
     try {
@@ -25,11 +30,17 @@ export const CourseOutcomesTab = ({ subject }) => {
     fetchCOs();
   }, [subject.id]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (model) => {
+    const useModel = model || selectedModel;
+    setTaskId('starting');
     try {
-      const res = await api.post(`/subjects/${subject.id}/course-outcomes/generate`, { num_cos: 6 });
+      const res = await api.post(`/subjects/${subject.id}/course-outcomes/generate`, {
+        num_cos: 6,
+        ai_model: useModel,
+      });
       setTaskId(res.data.task_id);
     } catch (err) {
+      setTaskId(null);
       alert(err.response?.data?.detail || 'Failed to start generation');
     }
   };
@@ -89,6 +100,26 @@ export const CourseOutcomesTab = ({ subject }) => {
         </div>
 
         <div className="flex items-center gap-2">
+          {cos.length > 0 && (
+            <button
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  await downloadDocument({ sourceId: subject.id, sourceType: 'CO' });
+                } catch (e) {
+                  alert(e.message);
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+              disabled={downloading}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-brand-400 border border-slate-700 text-xs font-semibold transition disabled:opacity-50"
+            >
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Export DOCX
+            </button>
+          )}
+
           {cos.length > 0 && cos.some((c) => c.status === 'DRAFT') && (
             <button
               onClick={handleApproveAll}
@@ -98,13 +129,13 @@ export const CourseOutcomesTab = ({ subject }) => {
             </button>
           )}
 
-          <button
-            onClick={handleGenerate}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-semibold text-xs transition shadow-lg shadow-brand-500/20"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{cos.length === 0 ? 'Generate COs' : 'Regenerate COs'}</span>
-          </button>
+          <GenerateWithModelButton
+              onGenerate={(model) => handleGenerate(model)}
+              currentModel={selectedModel}
+              onModelChange={onModelChange}
+              disabled={!!taskId}
+              label={cos.length === 0 ? 'Generate COs' : 'Regenerate COs'}
+            />
         </div>
       </div>
 
@@ -118,12 +149,13 @@ export const CourseOutcomesTab = ({ subject }) => {
           <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-5">
             Generate 4-6 measurable Course Outcomes mapped to syllabus units and Bloom levels.
           </p>
-          <button
-            onClick={handleGenerate}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Generate Now
-          </button>
+          <GenerateWithModelButton
+            onGenerate={(model) => handleGenerate(model)}
+            currentModel={selectedModel}
+            onModelChange={onModelChange}
+            disabled={!!taskId}
+            label={taskId ? 'Generating...' : 'Generate Now'}
+          />
         </div>
       ) : (
         <div className="space-y-4">

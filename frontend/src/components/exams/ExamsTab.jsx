@@ -16,15 +16,22 @@ import {
   Calculator,
   BookOpen,
   Zap,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import api from '../../services/api';
 import { TaskProgressModal } from '../common/TaskProgressModal';
+import { downloadDocument } from '../../utils/exportHelper';
+import { ModelPickerPopup } from '../common/ModelSelector';
+import { GenerateWithModelButton } from '../common/GenerateWithModelButton';
 
 // ─────────────────────────────────────────────
 // Generate Paper Modal
 // ─────────────────────────────────────────────
-const GeneratePaperModal = ({ subject, onClose, onTaskStarted }) => {
+const GeneratePaperModal = ({ subject, onClose, onTaskStarted, aiModel, onModelChange }) => {
   const fileInputRef = useRef(null);
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
+  const [showModelPopup, setShowModelPopup] = useState(false);
 
   const [form, setForm] = useState({
     paper_type: 'MSE',
@@ -91,12 +98,19 @@ const GeneratePaperModal = ({ subject, onClose, onTaskStarted }) => {
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = () => {
     if (!blueprintValid) return;
     if (form.unit_ids.length === 0) {
       alert('Please select at least one unit.');
       return;
     }
+    setShowModelPopup(true);
+  };
+
+  const handleConfirmModelGenerate = async (model) => {
+    const useModel = model || selectedModel;
+    if (onModelChange) onModelChange(useModel);
+    setShowModelPopup(false);
 
     setGenerating(true);
     try {
@@ -112,12 +126,15 @@ const GeneratePaperModal = ({ subject, onClose, onTaskStarted }) => {
         total_marks: form.total_marks,
         question_counts: form.question_counts,
         additional_file_paths: filePaths,
+        ai_model: useModel,
       };
 
+      onTaskStarted('starting');
+      onClose();
       const res = await api.post(`/subjects/${subject.id}/papers/generate`, payload);
       onTaskStarted(res.data.task_id);
-      onClose();
     } catch (err) {
+      onTaskStarted(null);
       const detail = err.response?.data;
       if (detail?.error === 'BLUEPRINT_MISMATCH') {
         alert(
@@ -373,6 +390,13 @@ const GeneratePaperModal = ({ subject, onClose, onTaskStarted }) => {
           </div>
         </div>
       </div>
+      {showModelPopup && (
+        <ModelPickerPopup
+          currentModel={selectedModel}
+          onSelect={handleConfirmModelGenerate}
+          onClose={() => setShowModelPopup(false)}
+        />
+      )}
     </div>
   );
 };
@@ -380,7 +404,7 @@ const GeneratePaperModal = ({ subject, onClose, onTaskStarted }) => {
 // ─────────────────────────────────────────────
 // Main ExamsTab Component
 // ─────────────────────────────────────────────
-export const ExamsTab = ({ subject }) => {
+export const ExamsTab = ({ subject, aiModel, onModelChange }) => {
   const [exams, setExams] = useState([]);
   const [blueprints, setBlueprints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -390,6 +414,10 @@ export const ExamsTab = ({ subject }) => {
   const [loadingKey, setLoadingKey] = useState(false);
   const [showAnswerKey, setShowAnswerKey] = useState(false);
   const [showGenModal, setShowGenModal] = useState(false);
+  const [downloadingPaper, setDownloadingPaper] = useState(false);
+  const [downloadingKeyDoc, setDownloadingKeyDoc] = useState(false);
+
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
 
   const fetchExamsAndBlueprints = async () => {
     try {
@@ -431,11 +459,16 @@ export const ExamsTab = ({ subject }) => {
     }
   };
 
-  const handleGenerateAnswerKey = async (examId) => {
+  const handleGenerateAnswerKey = async (examId, model) => {
+    const useModel = model || selectedModel;
+    setTaskId('starting');
     try {
-      const res = await api.post(`/exams/${examId}/answer-key/generate`);
+      const res = await api.post(`/exams/${examId}/answer-key/generate`, {
+        ai_model: useModel,
+      });
       setTaskId(res.data.task_id);
     } catch (err) {
+      setTaskId(null);
       alert('Answer key generation failed');
     }
   };
@@ -476,13 +509,16 @@ export const ExamsTab = ({ subject }) => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowGenModal(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-semibold text-sm transition shadow-lg shadow-brand-500/20 shrink-0"
-        >
-          <Sparkles className="w-4 h-4" />
-          Generate Paper
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowGenModal(true)}
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 active:scale-95 text-white font-semibold text-sm transition shadow-lg shadow-brand-500/20 shrink-0"
+          >
+            {taskId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {taskId ? 'Generating Paper...' : 'Generate Paper'}
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -496,10 +532,11 @@ export const ExamsTab = ({ subject }) => {
           </p>
           <button
             onClick={() => setShowGenModal(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition shadow-lg shadow-brand-500/20"
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-semibold transition shadow-lg shadow-brand-500/20"
           >
-            <Sparkles className="w-4 h-4" />
-            Generate Your First Paper
+            {taskId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {taskId ? 'Generating...' : 'Generate Your First Paper'}
           </button>
         </div>
       ) : (
@@ -566,6 +603,27 @@ export const ExamsTab = ({ subject }) => {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        setDownloadingPaper(true);
+                        try {
+                          await downloadDocument({
+                            sourceId: selectedExam.id,
+                            sourceType: 'EXAM',
+                          });
+                        } catch (e) {
+                          alert(e.message);
+                        } finally {
+                          setDownloadingPaper(false);
+                        }
+                      }}
+                      disabled={downloadingPaper}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-brand-400 text-xs font-semibold rounded-xl border border-slate-700 transition disabled:opacity-50"
+                    >
+                      {downloadingPaper ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      Export DOCX
+                    </button>
+
                     <button
                       onClick={() => handleValidate(selectedExam.id)}
                       className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 text-xs transition"
@@ -659,19 +717,44 @@ export const ExamsTab = ({ subject }) => {
                     </div>
 
                     {answerKey ? (
-                      <button
-                        onClick={() => setShowAnswerKey(!showAnswerKey)}
-                        className="text-xs text-brand-400 hover:underline font-semibold font-mono"
-                      >
-                        {showAnswerKey ? 'Hide Answer Key' : 'View Answer Key →'}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={async () => {
+                            setDownloadingKeyDoc(true);
+                            try {
+                              await downloadDocument({
+                                sourceId: answerKey.id,
+                                sourceType: 'ANSWER_KEY',
+                              });
+                            } catch (e) {
+                              alert(e.message);
+                            } finally {
+                              setDownloadingKeyDoc(false);
+                            }
+                          }}
+                          disabled={downloadingKeyDoc}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-750 text-purple-400 text-xs font-semibold rounded-xl border border-slate-700 transition disabled:opacity-50"
+                        >
+                          {downloadingKeyDoc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                          Export Key DOCX
+                        </button>
+                        <button
+                          onClick={() => setShowAnswerKey(!showAnswerKey)}
+                          className="text-xs text-brand-400 hover:underline font-semibold font-mono"
+                        >
+                          {showAnswerKey ? 'Hide Answer Key' : 'View Answer Key →'}
+                        </button>
+                      </div>
                     ) : (
-                      <button
-                        onClick={() => handleGenerateAnswerKey(selectedExam.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-amber-400 border border-slate-700 text-xs font-semibold transition"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" /> Generate Answer Key
-                      </button>
+                      <GenerateWithModelButton
+                        onGenerate={(model) => handleGenerateAnswerKey(selectedExam.id, model)}
+                        currentModel={selectedModel}
+                        onModelChange={onModelChange}
+                        disabled={!!taskId}
+                        loading={!!taskId}
+                        label={taskId ? 'Generating Key...' : 'Generate Answer Key'}
+                        buttonClassName="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-amber-400 border border-slate-700 text-xs font-semibold transition disabled:opacity-50"
+                      />
                     )}
                   </div>
 
@@ -705,6 +788,8 @@ export const ExamsTab = ({ subject }) => {
       {showGenModal && (
         <GeneratePaperModal
           subject={subject}
+          aiModel={selectedModel}
+          onModelChange={onModelChange}
           onClose={() => setShowGenModal(false)}
           onTaskStarted={(taskId) => {
             setTaskId(taskId);

@@ -48,10 +48,15 @@ async def lifespan(app: FastAPI):
     try:
         from app.database import async_session_factory as _kb_session_factory
         from app.rag.system_knowledge import SystemKnowledgeManager
+        from app.rag.institutional_service import sync_institutional_pis_to_db
         async with _kb_session_factory() as kb_session:
             kb_mgr = SystemKnowledgeManager(kb_session)
             kb_summary = await kb_mgr.ingest_all_system_documents()
             logger.info(f"System KB: {kb_summary['ingested']} ingested, {kb_summary['skipped']} skipped")
+            
+            # Authoritative institutional PIs sync
+            pi_sync_res = await sync_institutional_pis_to_db(kb_session)
+            logger.info(f"Institutional PIs: {pi_sync_res['created']} created, {pi_sync_res['updated']} updated")
     except Exception as e:
         logger.warning(f"System KB ingestion skipped or failed: {e}")
 
@@ -126,6 +131,7 @@ def create_app() -> FastAPI:
     from app.api.subjects import router as subjects_router
     from app.api.syllabus import router as syllabus_router
     from app.api.tasks import router as tasks_router
+    from app.api.models import router as models_router
     from app.api.upload_temp import router as upload_temp_router
 
     app.include_router(auth_router)
@@ -151,6 +157,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_router)
     app.include_router(tasks_router)
     app.include_router(upload_temp_router)
+    app.include_router(models_router)
 
     # ---- Health Check ----
     @app.get("/api/health", tags=["Health"])

@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Check, Edit3, ChevronDown, ChevronRight, BookOpen } from 'lucide-react';
+import { Sparkles, Check, Edit3, ChevronDown, ChevronRight, BookOpen, Download, Loader2 } from 'lucide-react';
 import api from '../../services/api';
+import { downloadDocument } from '../../utils/exportHelper';
+import { TaskProgressModal } from '../common/TaskProgressModal';
+import { GenerateWithModelButton } from '../common/GenerateWithModelButton';
 
 const BLOOM_COLORS = {
   Remember: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
@@ -11,11 +14,14 @@ const BLOOM_COLORS = {
   Create: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
 };
 
-export const LearningOutcomesTab = ({ subject }) => {
+export const LearningOutcomesTab = ({ subject, aiModel, onModelChange }) => {
   const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [generating, setGenerating] = useState(false);
+  const [taskId, setTaskId] = useState(null);
+  const [downloading, setDownloading] = useState(false);
   const [expandedUnits, setExpandedUnits] = useState({});
+
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
 
   const fetchLOs = async () => {
     try {
@@ -33,13 +39,20 @@ export const LearningOutcomesTab = ({ subject }) => {
 
   useEffect(() => { fetchLOs(); }, [subject.id]);
 
-  const handleGenerate = async () => {
-    setGenerating(true);
+  const handleGenerate = async (model, regenerate = false) => {
+    const useModel = model || selectedModel;
+    setTaskId('starting');
     try {
-      await api.post(`/subjects/${subject.id}/learning-outcomes/generate`, {});
-      setTimeout(fetchLOs, 3000);
-    } catch (e) { console.error(e); }
-    finally { setGenerating(false); }
+      const res = await api.post(`/subjects/${subject.id}/learning-outcomes/generate`, {
+        regenerate,
+        ai_model: useModel,
+      });
+      setTaskId(res.data.task_id);
+    } catch (e) {
+      setTaskId(null);
+      console.error(e);
+      alert(e.response?.data?.detail || 'Failed to start generation');
+    }
   };
 
   const handleApproveAll = async () => {
@@ -76,11 +89,33 @@ export const LearningOutcomesTab = ({ subject }) => {
             {totalLOs} LOs across {units.length} units • Bloom-ordered within each unit
           </p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={handleGenerate} disabled={generating}
-            className="px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl flex items-center gap-2 disabled:opacity-50 transition">
-            <Sparkles className="w-4 h-4" /> {generating ? 'Generating...' : 'Generate LOs'}
-          </button>
+        <div className="flex items-center gap-2">
+          {totalLOs > 0 && (
+            <button
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  await downloadDocument({ sourceId: subject.id, sourceType: 'LO' });
+                } catch (e) {
+                  alert(e.message);
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+              disabled={downloading}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-750 text-brand-400 text-xs font-semibold rounded-xl border border-slate-700 flex items-center gap-2 transition disabled:opacity-50"
+            >
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Export DOCX
+            </button>
+          )}
+          <GenerateWithModelButton
+            onGenerate={(model) => handleGenerate(model, totalLOs > 0)}
+            currentModel={selectedModel}
+            onModelChange={onModelChange}
+            disabled={!!taskId}
+            label={taskId ? 'Generating LOs...' : totalLOs === 0 ? 'Generate LOs' : 'Regenerate LOs'}
+          />
           {totalLOs > 0 && (
             <button onClick={handleApproveAll}
               className="px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold rounded-xl border border-emerald-500/20 flex items-center gap-2 transition">
@@ -150,6 +185,15 @@ export const LearningOutcomesTab = ({ subject }) => {
           <p className="text-xs mt-1">Upload a syllabus first, then generate Learning Outcomes.</p>
         </div>
       )}
+      <TaskProgressModal
+        taskId={taskId}
+        title="Generating Learning Outcomes"
+        onComplete={() => {
+          setTaskId(null);
+          fetchLOs();
+        }}
+        onClose={() => setTaskId(null)}
+      />
     </div>
   );
 };

@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.bloom_classifier import LLMBloomClassifier
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.prompts.unified_exam_prompts import (
     UNIFIED_EXAM_SYSTEM_PROMPT,
     UNIFIED_EXAM_USER_PROMPT,
@@ -82,11 +82,12 @@ EXAM_CONFIGS = {
 class UnifiedExamGenerator:
     """Generates MSE and ESE papers through a single configurable pipeline."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
         self.retriever = VectorRetriever(db)
-        self.bloom_classifier = LLMBloomClassifier()
+        self.bloom_classifier = LLMBloomClassifier(provider_name=provider_name)
 
     async def generate_paper(
         self,
@@ -99,7 +100,11 @@ class UnifiedExamGenerator:
         additional_file_paths: Optional[List[str]] = None,
         custom_title: Optional[str] = None,
         custom_instructions: Optional[str] = None,
+        ai_model: Optional[str] = None,
     ) -> ExamPaper:
+        if ai_model:
+            self.llm = get_llm_provider(ai_model)
+            self.bloom_classifier = LLMBloomClassifier(provider_name=ai_model)
         """
         Unified paper generation for both MSE and ESE.
         
@@ -155,7 +160,7 @@ class UnifiedExamGenerator:
             subject_id=subject_id,
             triggered_by=user_id,
             operation=f"{exam_type}_GENERATION",
-            model_used="gemini-2.5-flash",
+            model_used=get_provider_model_name(self.llm),
             input_params={
                 "exam_type": exam_type,
                 "total_marks": total_marks,

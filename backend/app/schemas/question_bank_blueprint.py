@@ -27,6 +27,7 @@ class QuestionBankBlueprintRequest(BaseModel):
         default_factory=list,
         description="Paths to temporarily uploaded reference files (optional)"
     )
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
     @property
     def total_marks(self) -> int:

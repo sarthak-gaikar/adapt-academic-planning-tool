@@ -44,9 +44,10 @@ router = APIRouter(tags=["Examinations"])
 async def _run_bg_unified_gen(
     task_info, subject_id, user_id, exam_type, unit_ids,
     total_marks, question_counts, additional_file_paths, title, instructions,
+    ai_model=None,
 ):
     async with async_session_factory() as session:
-        gen = UnifiedExamGenerator(session)
+        gen = UnifiedExamGenerator(session, provider_name=ai_model)
         paper = await gen.generate_paper(
             subject_id=subject_id,
             user_id=user_id,
@@ -57,21 +58,22 @@ async def _run_bg_unified_gen(
             additional_file_paths=additional_file_paths or [],
             custom_title=title,
             custom_instructions=instructions,
+            ai_model=ai_model,
         )
         return {"paper_id": str(paper.id), "title": paper.title, "exam_type": exam_type}
 
 
-async def _run_bg_mse_gen(task_info, subject_id: UUID, blueprint_id: UUID, user_id: UUID, title: str, instructions: str):
+async def _run_bg_mse_gen(task_info, subject_id: UUID, blueprint_id: UUID, user_id: UUID, title: str, instructions: str, ai_model: Optional[str] = None):
     async with async_session_factory() as session:
-        gen = MSEGenerator(session)
-        paper = await gen.generate_mse(subject_id, blueprint_id, user_id, title, instructions)
+        gen = MSEGenerator(session, provider_name=ai_model)
+        paper = await gen.generate_mse(subject_id, blueprint_id, user_id, title, instructions, ai_model=ai_model)
         return {"paper_id": str(paper.id), "title": paper.title}
 
 
-async def _run_bg_ese_gen(task_info, subject_id: UUID, blueprint_id: UUID, user_id: UUID, title: str, instructions: str):
+async def _run_bg_ese_gen(task_info, subject_id: UUID, blueprint_id: UUID, user_id: UUID, title: str, instructions: str, ai_model: Optional[str] = None):
     async with async_session_factory() as session:
-        gen = ESEGenerator(session)
-        paper = await gen.generate_ese(subject_id, blueprint_id, user_id, title, instructions)
+        gen = ESEGenerator(session, provider_name=ai_model)
+        paper = await gen.generate_ese(subject_id, blueprint_id, user_id, title, instructions, ai_model=ai_model)
         return {"paper_id": str(paper.id), "title": paper.title}
 
 
@@ -131,6 +133,7 @@ async def generate_paper_unified(
         req.additional_file_paths,
         req.custom_title,
         req.custom_instructions,
+        req.ai_model,
     )
     return {
         "task_id": task_id,
@@ -217,6 +220,7 @@ async def generate_mse_endpoint(
         current_user.id,
         req.custom_title,
         req.custom_instructions,
+        req.ai_model,
     )
     return {"task_id": task_id, "message": "MSE paper generation started in background."}
 
@@ -266,6 +270,7 @@ async def generate_ese_endpoint(
         current_user.id,
         req.custom_title,
         req.custom_instructions,
+        req.ai_model,
     )
     return {"task_id": task_id, "message": "ESE paper generation started in background."}
 

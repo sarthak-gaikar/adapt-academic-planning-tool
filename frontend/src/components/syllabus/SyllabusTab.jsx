@@ -12,9 +12,12 @@ import {
   Save,
   Plus,
   Trash2,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import api from '../../services/api';
 import { TaskProgressModal } from '../common/TaskProgressModal';
+import { downloadDocument } from '../../utils/exportHelper';
 
 export const SyllabusTab = ({ subject, onSyllabusUpdated }) => {
   const [syllabus, setSyllabus] = useState(null);
@@ -23,6 +26,7 @@ export const SyllabusTab = ({ subject, onSyllabusUpdated }) => {
   const [taskId, setTaskId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editUnits, setEditUnits] = useState([]);
+  const [downloading, setDownloading] = useState(false);
 
   const fetchSyllabus = async () => {
     try {
@@ -49,14 +53,18 @@ export const SyllabusTab = ({ subject, onSyllabusUpdated }) => {
     formData.append('document_type', 'SYLLABUS');
 
     setUploading(true);
+    setTaskId('starting');
     try {
       const res = await api.post(`/subjects/${subject.id}/documents`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       if (res.data.task_id) {
         setTaskId(res.data.task_id);
+      } else {
+        setTaskId(null);
       }
     } catch (err) {
+      setTaskId(null);
       alert(err.response?.data?.detail || 'Upload failed');
     } finally {
       setUploading(false);
@@ -182,6 +190,23 @@ export const SyllabusTab = ({ subject, onSyllabusUpdated }) => {
                 </>
               ) : (
                 <>
+                  <button
+                    onClick={async () => {
+                      setDownloading(true);
+                      try {
+                        await downloadDocument({ sourceId: syllabus.id, sourceType: 'SYLLABUS' });
+                      } catch (e) {
+                        alert(e.message);
+                      } finally {
+                        setDownloading(false);
+                      }
+                    }}
+                    disabled={downloading}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-brand-400 text-xs font-semibold rounded-xl transition border border-slate-700 disabled:opacity-50"
+                  >
+                    {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    Export DOCX
+                  </button>
                   <button
                     onClick={() => setIsEditing(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-medium rounded-xl transition border border-slate-700"

@@ -66,7 +66,7 @@ def _lo_to_response(lo: LearningOutcome) -> LearningOutcomeResponse:
 
 async def _run_bg_lo_generation(task_info, subject_id: UUID, user_id: UUID, req: LOGenerationRequest):
     async with async_session_factory() as session:
-        generator = LOGenerator(session)
+        generator = LOGenerator(session, provider_name=req.ai_model if req else None)
         los = await generator.generate_los(subject_id, user_id, req)
         return {"los_generated": len(los)}
 

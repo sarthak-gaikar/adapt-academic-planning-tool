@@ -39,7 +39,7 @@ router = APIRouter(tags=["Question Bank"])
 
 async def _run_bg_question_gen(task_info, subject_id: UUID, user_id: UUID, req: QuestionGenerateRequest):
     async with async_session_factory() as session:
-        generator = QuestionGenerator(session)
+        generator = QuestionGenerator(session, provider_name=req.ai_model if req else None)
         questions = await generator.generate_questions(subject_id, user_id, req)
         return {"questions_generated": len(questions)}
 
@@ -190,7 +190,7 @@ async def archive_question(
 
 async def _run_bg_blueprint_gen(task_info, subject_id: UUID, user_id: UUID, req: QuestionBankBlueprintRequest):
     async with async_session_factory() as session:
-        generator = QuestionGenerator(session)
+        generator = QuestionGenerator(session, provider_name=req.ai_model if req else None)
         questions = await generator.generate_from_blueprint(subject_id, user_id, req)
         return {"questions_generated": len(questions), "total_marks": req.total_marks}
 

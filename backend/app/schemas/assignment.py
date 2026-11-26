@@ -31,6 +31,7 @@ class AssignmentGenerateRequest(BaseModel):
     )
     mark_configs: List[AssignmentMarkConfig] = Field(default_factory=list, description="Marks × count configs (alternative format)")
     question_types: List[str] = Field(default_factory=list)
+    ai_model: Optional[str] = Field(None, description="Preferred AI model ('groq' or 'gemini')")
 
     @property
     def question_counts_int(self) -> Dict[int, int]:

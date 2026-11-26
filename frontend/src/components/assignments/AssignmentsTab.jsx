@@ -1,14 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Plus, FileText, CheckCircle2, X } from 'lucide-react';
+import { Sparkles, Plus, FileText, CheckCircle2, X, Download, Loader2 } from 'lucide-react';
 import api from '../../services/api';
 import { TaskProgressModal } from '../common/TaskProgressModal';
+import { downloadDocument } from '../../utils/exportHelper';
+import { ModelPickerPopup } from '../common/ModelSelector';
 
-export const AssignmentsTab = ({ subject }) => {
+export const AssignmentsTab = ({ subject, aiModel, onModelChange }) => {
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
   const [taskId, setTaskId] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [showModelPopup, setShowModelPopup] = useState(false);
   const [selectedAssignment, setSelectedAssignment] = useState(null);
+
+  const selectedModel = aiModel || localStorage.getItem('adapt_ai_model') || 'groq';
 
   const [form, setForm] = useState({
     units: [1, 2],
@@ -70,7 +76,7 @@ export const AssignmentsTab = ({ subject }) => {
     fetchAssignments();
   }, [subject.id]);
 
-  const handleGenerate = async (e) => {
+  const handleGenerate = (e) => {
     e.preventDefault();
     if (!blueprintValid) {
       alert(`Question marks breakdown sum (${calcTotal}M) must equal requested total (${form.total_marks}M).`);
@@ -80,18 +86,27 @@ export const AssignmentsTab = ({ subject }) => {
       alert('Please select at least one unit.');
       return;
     }
+    setShowModelPopup(true);
+  };
 
+  const handleConfirmModelGenerate = async (model) => {
+    const useModel = model || selectedModel;
+    if (onModelChange) onModelChange(useModel);
+    setShowModelPopup(false);
+    setShowModal(false);
+    setTaskId('starting');
     try {
       const payload = {
         units: form.units,
         difficulty: form.difficulty,
         total_marks: form.total_marks,
         question_counts: form.question_counts,
+        ai_model: useModel,
       };
       const res = await api.post(`/subjects/${subject.id}/assignments/generate`, payload);
-      setShowModal(false);
       setTaskId(res.data.task_id);
     } catch (err) {
+      setTaskId(null);
       const detail = err.response?.data?.detail;
       if (detail?.error === 'BLUEPRINT_MISMATCH') {
         alert(`Blueprint Mismatch!\n\n${detail.message}`);
@@ -124,13 +139,16 @@ export const AssignmentsTab = ({ subject }) => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-semibold text-xs transition shadow-lg shadow-brand-500/20"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Generate Assignment</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowModal(true)}
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 active:scale-95 text-white font-semibold text-xs transition shadow-lg shadow-brand-500/20"
+          >
+            {taskId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            <span>{taskId ? 'Generating Assignment...' : 'Generate Assignment'}</span>
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -144,9 +162,11 @@ export const AssignmentsTab = ({ subject }) => {
           </p>
           <button
             onClick={() => setShowModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+            disabled={!!taskId}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-semibold"
           >
-            <Plus className="w-3.5 h-3.5" /> Generate Assignment
+            {taskId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+            <span>{taskId ? 'Generating...' : 'Generate Assignment'}</span>
           </button>
         </div>
       ) : (
@@ -188,14 +208,37 @@ export const AssignmentsTab = ({ subject }) => {
                     <p className="text-xs text-slate-400 mt-0.5">Total Marks: {selectedAssignment.total_marks}M</p>
                   </div>
 
-                  {selectedAssignment.status !== 'APPROVED' && (
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={() => handleApprove(selectedAssignment.id)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl transition shadow-lg shadow-brand-500/20"
+                      onClick={async () => {
+                        setDownloading(true);
+                        try {
+                          await downloadDocument({
+                            sourceId: selectedAssignment.id,
+                            sourceType: 'ASSIGNMENT',
+                          });
+                        } catch (e) {
+                          alert(e.message);
+                        } finally {
+                          setDownloading(false);
+                        }
+                      }}
+                      disabled={downloading}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-brand-400 text-xs font-semibold rounded-xl border border-slate-700 transition disabled:opacity-50"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve Assignment
+                      {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      Export DOCX
                     </button>
-                  )}
+
+                    {selectedAssignment.status !== 'APPROVED' && (
+                      <button
+                        onClick={() => handleApprove(selectedAssignment.id)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl transition shadow-lg shadow-brand-500/20"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve Assignment
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Question List */}
@@ -383,6 +426,14 @@ export const AssignmentsTab = ({ subject }) => {
             </form>
           </div>
         </div>
+      )}
+
+      {showModelPopup && (
+        <ModelPickerPopup
+          currentModel={selectedModel}
+          onSelect={handleConfirmModelGenerate}
+          onClose={() => setShowModelPopup(false)}
+        />
       )}
 
       <TaskProgressModal

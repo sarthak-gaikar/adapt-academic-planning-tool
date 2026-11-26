@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     groq_temperature: float = 0.3
     groq_max_tokens: int = 8192
 
+    # Anthropic Claude (optional)
+    claude_api_key: str = ""
+    claude_model: str = "claude-opus-4-5"
+    claude_temperature: float = 0.3
+    claude_max_tokens: int = 8192
+
     # ---- Embedding Provider ----
     embedding_provider: str = "gemini"  # "gemini" or "openai"
     gemini_embedding_model: str = "gemini-embedding-2"

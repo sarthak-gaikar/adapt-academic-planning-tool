@@ -15,7 +15,7 @@ from app.ai.assignment_generator import AssignmentGenerator
 from app.ai.co_generator import COGenerator
 from app.ai.co_lo_mapper import COLOMapper
 from app.ai.co_po_mapper import COPOMapper
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.ai.lo_generator import LOGenerator
 from app.ai.lo_pi_mapper import LOPIMapper
 from app.ai.mse_generator import MSEGenerator
@@ -65,9 +65,10 @@ Produce a valid execution plan matching the schema.
 class SupervisorAgent:
     """Orchestrates natural language faculty requests across specialized tools."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, provider_name: Optional[str] = None):
         self.db = db
-        self.llm = get_llm_provider()
+        self.provider_name = provider_name
+        self.llm = get_llm_provider(provider_name)
 
     async def execute_faculty_request(
         self,
@@ -97,50 +98,50 @@ class SupervisorAgent:
             params = step.params or {}
 
             if tool == "generate_cos":
-                gen = COGenerator(self.db)
+                gen = COGenerator(self.db, provider_name=self.provider_name)
                 cos = await gen.generate_cos(
                     subject_id, user_id, COGenerationRequest(**params)
                 )
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(cos)} Course Outcomes."})
 
             elif tool == "generate_los":
-                gen = LOGenerator(self.db)
+                gen = LOGenerator(self.db, provider_name=self.provider_name)
                 los = await gen.generate_los(
                     subject_id, user_id, LOGenerationRequest(**params)
                 )
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(los)} Learning Outcomes."})
 
             elif tool == "generate_co_lo":
-                mapper = COLOMapper(self.db)
+                mapper = COLOMapper(self.db, provider_name=self.provider_name)
                 mappings = await mapper.generate_mappings(subject_id, user_id)
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(mappings)} CO-LO mappings."})
 
             elif tool == "generate_lo_pi":
-                mapper = LOPIMapper(self.db)
+                mapper = LOPIMapper(self.db, provider_name=self.provider_name)
                 mappings = await mapper.generate_mappings(subject_id, user_id)
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(mappings)} LO-PI mappings."})
 
             elif tool == "generate_co_po":
-                mapper = COPOMapper(self.db)
+                mapper = COPOMapper(self.db, provider_name=self.provider_name)
                 mappings = await mapper.generate_mappings(subject_id, user_id)
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(mappings)} CO-PO correlations."})
 
             elif tool == "generate_aap":
-                aap_gen = AAPGenerator(self.db)
+                aap_gen = AAPGenerator(self.db, provider_name=self.provider_name)
                 plan_obj = await aap_gen.generate_aap(
                     subject_id, user_id, AAPGenerationRequest(**params)
                 )
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated AAP for {plan_obj.total_weeks} weeks ({plan_obj.total_hours} hours)."})
 
             elif tool == "generate_questions":
-                q_gen = QuestionGenerator(self.db)
+                q_gen = QuestionGenerator(self.db, provider_name=self.provider_name)
                 questions = await q_gen.generate_questions(
                     subject_id, user_id, QuestionGenerateRequest(**params)
                 )
                 results.append({"tool": tool, "status": "SUCCESS", "message": f"Generated {len(questions)} questions in question bank."})
 
             elif tool == "generate_assignment":
-                asg_gen = AssignmentGenerator(self.db)
+                asg_gen = AssignmentGenerator(self.db, provider_name=self.provider_name)
                 assignment = await asg_gen.generate_assignment(
                     subject_id, user_id, AssignmentGenerateRequest(**params)
                 )
@@ -166,7 +167,7 @@ class SupervisorAgent:
                     self.db.add(bp)
                     await self.db.flush()
 
-                mse_gen = MSEGenerator(self.db)
+                mse_gen = MSEGenerator(self.db, provider_name=self.provider_name)
                 paper = await mse_gen.generate_mse(
                     subject_id, bp.id, user_id, custom_title=params.get("custom_title")
                 )
@@ -177,6 +178,7 @@ class SupervisorAgent:
 
         return {
             "intent": plan.intent_summary,
+            "model_used": get_provider_model_name(self.llm, fallback=self.provider_name or "groq"),
             "steps_executed": len(results),
             "results": results,
         }

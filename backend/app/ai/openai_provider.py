@@ -49,6 +49,9 @@ class OpenAIProvider(LLMProvider):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> LLMResponse:
+        if not self.api_key or not self.api_key.strip():
+            raise LLMError("OPENAI_API_KEY is not configured. Please add it to backend/.env.")
+
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -90,6 +93,9 @@ class OpenAIProvider(LLMProvider):
         Generates structured output adhering to the Pydantic schema.
         Uses JSON response format with schema specification in system instructions.
         """
+        if not self.api_key or not self.api_key.strip():
+            raise LLMOutputError("OPENAI_API_KEY is not configured. Please add it to backend/.env.")
+
         sys_msg = (
             system_prompt or "You are an expert academic curriculum and assessment specialist."
         )

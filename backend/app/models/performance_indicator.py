@@ -7,6 +7,7 @@ Each PO has one or more PIs. LOs are mapped to PIs to derive LO→PI→PO tracea
 
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -27,6 +28,9 @@ class PerformanceIndicator(Base):
         String(15), unique=True, nullable=False
     )  # PI1.1, PI1.2, PI2.1, ...
     statement: Mapped[str] = mapped_column(Text, nullable=False)
+    bloom_level: Mapped[Optional[str]] = mapped_column(
+        String(30), nullable=True
+    )  # Remembering, Understanding, Applying, Analyzing, Evaluating, Creating
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

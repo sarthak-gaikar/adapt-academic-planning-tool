@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from pydantic import BaseModel
 
-from app.ai.factory import get_llm_provider
+from app.ai.factory import get_llm_provider, get_provider_model_name
 from app.core.logging import get_logger
 
 logger = get_logger("ai.bloom")
@@ -82,6 +82,9 @@ class KeywordBloomClassifier(BloomClassifier):
 class LLMBloomClassifier(BloomClassifier):
     """High-accuracy LLM cognitive level classifier."""
 
+    def __init__(self, provider_name: Optional[str] = None):
+        self.provider_name = provider_name
+
     class LLMClassificationSchema(BaseModel):
         level: str
         level_number: int
@@ -90,7 +93,7 @@ class LLMBloomClassifier(BloomClassifier):
         rationale: str
 
     async def classify(self, text: str) -> BloomClassificationResult:
-        llm = get_llm_provider()
+        llm = get_llm_provider(self.provider_name)
         sys_prompt = (
             "You are a cognitive psychology and Bloom's Taxonomy evaluation expert. "
             "Analyze the given statement or question and classify it into one of the 6 cognitive domains:\n"
@@ -116,7 +119,7 @@ class LLMBloomClassifier(BloomClassifier):
                 confidence=res.confidence,
                 action_verb=res.action_verb,
                 rationale=res.rationale,
-                model_used="LLM_GPT4O",
+                model_used=get_provider_model_name(llm, fallback="LLM"),
             )
         except Exception as e:
             logger.warning(f"LLM Bloom classification failed ({e}), falling back to keyword classifier.")

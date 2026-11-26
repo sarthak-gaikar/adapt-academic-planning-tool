@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Layers, ChevronDown, ChevronRight, ArrowRight } from 'lucide-react';
+import { Layers, ChevronDown, ChevronRight, ArrowRight, Download, Loader2 } from 'lucide-react';
 import api from '../../services/api';
+import { downloadDocument } from '../../utils/exportHelper';
 
 const BLOOM_COLORS = {
   Remember: 'text-slate-300',
@@ -16,6 +17,7 @@ const LEVEL_DOT = ['bg-slate-700', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-50
 export const OBEMatrixTab = ({ subject }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
   const [expandedCOs, setExpandedCOs] = useState({});
 
   const fetchMatrix = async () => {
@@ -36,6 +38,7 @@ export const OBEMatrixTab = ({ subject }) => {
   };
 
   if (loading) return <div className="text-center py-12 text-slate-500">Loading OBE Matrix...</div>;
+
   if (!data || !data.cos?.length) {
     return (
       <div className="text-center py-16 text-slate-500">
@@ -49,14 +52,33 @@ export const OBEMatrixTab = ({ subject }) => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <Layers className="w-5 h-5 text-brand-400" /> OBE Traceability Matrix
-        </h2>
-        <p className="text-xs text-slate-400 mt-1">
-          CO → LO → PI → PO chain • {data.summary.total_cos} COs • {data.summary.total_los} LOs •
-          {data.summary.total_pis_mapped} PIs mapped • {data.summary.total_pos_covered} POs covered
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Layers className="w-5 h-5 text-brand-400" /> OBE Traceability Matrix
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            CO → LO → PI → PO chain • {data.summary.total_cos} COs • {data.summary.total_los} LOs •
+            {data.summary.total_pis_mapped} PIs mapped • {data.summary.total_pos_covered} POs covered
+          </p>
+        </div>
+        <button
+          onClick={async () => {
+            setDownloading(true);
+            try {
+              await downloadDocument({ sourceId: subject.id, sourceType: 'OBE_MATRIX' });
+            } catch (e) {
+              alert(e.message);
+            } finally {
+              setDownloading(false);
+            }
+          }}
+          disabled={downloading}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-750 text-brand-400 text-xs font-semibold rounded-xl border border-slate-700 transition disabled:opacity-50"
+        >
+          {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          Export DOCX
+        </button>
       </div>
 
       {/* PO coverage summary bar */}
